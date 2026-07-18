@@ -54,6 +54,7 @@ public class SecurityConfig {
                                         // "/logout" is handled by Spring Security, permitAll for logoutSuccessUrl if needed
                                         "/login", "/registro", // Old paths, kept if still used
                                         "/api/authenticate",   // JWT auth endpoint
+                                        "/actuator/**",        // Actuator endpoints for health check & metrics
                                         "/css/**", "/js/**", "/img/**", "/vendor/**", "/scss/**"
                                 ).permitAll()
                                 .requestMatchers("/admin/**").hasRole("ADMIN") // Added rule for admin section

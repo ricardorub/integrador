@@ -257,6 +257,17 @@ public class AdminController {
         redirectAttributes.addFlashAttribute("success", "Horarios actualizados");
         return "redirect:/admin/canchas";
     }
+
+    @PostMapping("/canchas/{id}/eliminar")
+    public String eliminarCancha(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            canchaService.eliminarCancha(id);
+            redirectAttributes.addFlashAttribute("success", "Cancha eliminada exitosamente");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("error", "Error al eliminar la cancha: " + e.getMessage());
+        }
+        return "redirect:/admin/canchas";
+    }
     
 
     // 4. Historial de pagos

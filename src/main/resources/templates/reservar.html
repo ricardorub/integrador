@@ -55,6 +55,61 @@
         .alert {
             border-radius: 5px;
         }
+
+        /* Disponibilidad slot styles */
+        .availability-table {
+            border-collapse: separate;
+            border-spacing: 0 4px;
+            width: 100%;
+        }
+        .availability-row {
+            transition: all 0.2s;
+        }
+        .time-cell {
+            background-color: #f8f9fa;
+            font-weight: 600;
+            text-align: center;
+            padding: 10px;
+            border: 1px solid #dee2e6;
+            border-radius: 5px 0 0 5px;
+            width: 80px;
+        }
+        .slot-cell {
+            padding: 10px;
+            text-align: center;
+            border: 1px solid #dee2e6;
+            border-left: none;
+            border-radius: 0 5px 5px 0;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .slot-available {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+            cursor: pointer;
+        }
+        .slot-available:hover {
+            background-color: #c8e6c9;
+        }
+        .slot-booked {
+            background-color: #ffebee;
+            color: #ef9a9a;
+            text-decoration: line-through;
+            cursor: not-allowed;
+        }
+        .slot-selected {
+            background-color: #2e7d32 !important;
+            color: white !important;
+        }
+        .table-header-custom {
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-weight: bold;
+            border-radius: 5px 5px 0 0;
+            margin-bottom: 5px;
+        }
     </style>
 </head>
 <body>
@@ -128,35 +183,31 @@
                 </div>
 
                 <!-- Sección de selección de horario -->
-                <div class="mb-4">
+                <div class="mb-4" id="horarioSection" style="display: none;">
                     <h5 class="mb-3">3. Selecciona el horario</h5>
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label for="horaInicio" class="form-label">Hora de inicio</label>
-                            <select class="form-select" id="horaInicio" name="horaInicio" required>
-                                <option value="" selected disabled>-- Selecciona --</option>
-                                <option th:each="hora : ${#numbers.sequence(7, 22)}" 
-                                        th:value="${hora < 10 ? '0' + hora + ':00' : hora + ':00'}"
-                                        th:text="${hora < 10 ? '0' + hora + ':00' : hora + ':00'}">
-                                </option>
-                            </select>
-                            <div class="invalid-feedback">
-                                Por favor selecciona una hora de inicio.
-                            </div>
+                    <div id="availabilityGrid" class="mt-3">
+                        <div class="table-header-custom d-flex justify-content-between px-4">
+                            <span>HORA</span>
+                            <span id="courtNameHeader">Surco</span>
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label for="horaFin" class="form-label">Hora de fin</label>
-                            <select class="form-select" id="horaFin" name="horaFin" required disabled>
-                                <option value="" selected disabled>-- Primero selecciona la hora de inicio --</option>
-                            </select>
-                            <div class="invalid-feedback">
-                                Por favor selecciona una hora de fin.
+                        <div id="slotsContainer">
+                            <!-- Los slots se cargarán dinámicamente aquí -->
+                            <div class="text-center p-4">
+                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                Cargando disponibilidad...
                             </div>
                         </div>
                     </div>
-                    <div id="timeSlotsInfo" class="small text-muted">
+                    
+                    <input type="hidden" id="horaInicio" name="horaInicio" required>
+                    <input type="hidden" id="horaFin" name="horaFin" required>
+                    
+                    <div class="invalid-feedback d-block" id="horaError" style="display: none !important;">
+                        Por favor selecciona un horario disponible.
+                    </div>
+                    <div id="timeSlotsInfo" class="small text-muted mt-2">
                         <i class="fas fa-info-circle me-1"></i>
-                        Las reservas tienen una duración mínima de 1 hora y máxima de 4 horas.
+                        Haz clic en una hora disponible para seleccionarla.
                     </div>
                 </div>
 
@@ -205,8 +256,12 @@
             const courtCards = document.querySelectorAll('.court-card');
             const canchaIdInput = document.getElementById('canchaId');
             const fechaInput = document.getElementById('fecha');
-            const horaInicioSelect = document.getElementById('horaInicio');
-            const horaFinSelect = document.getElementById('horaFin');
+            const horarioSection = document.getElementById('horarioSection');
+            const slotsContainer = document.getElementById('slotsContainer');
+            const courtNameHeader = document.getElementById('courtNameHeader');
+            const horaInicioInput = document.getElementById('horaInicio');
+            const horaFinInput = document.getElementById('horaFin');
+            const horaError = document.getElementById('horaError');
 
             // Elementos del resumen
             const resumenCancha = document.getElementById('resumenCancha');
@@ -217,68 +272,153 @@
             // Variables para almacenar la selección actual
             let selectedCourt = null;
             let precioPorHora = 0;
+            let selectedStartHour = null;
 
             // 1. Manejar selección de cancha
             courtCards.forEach(card => {
                 card.addEventListener('click', function() {
-                    // Remover clase 'selected' de todas las tarjetas
-                    courtCards.forEach(c => c.classList.remove('border-success', 'border-2'));
+                    courtCards.forEach(c => c.classList.remove('border-success', 'border-3', 'shadow-sm'));
+                    this.classList.add('border-success', 'border-3', 'shadow-sm');
 
-                    // Agregar clase 'selected' a la tarjeta clickeada
-                    this.classList.add('border-success', 'border-2');
-
-                    // Actualizar datos de la cancha seleccionada
                     selectedCourt = this;
                     canchaIdInput.value = this.dataset.id;
                     precioPorHora = parseFloat(this.dataset.price);
-
-                    // Actualizar resumen
+                    
+                    const nombreCancha = this.querySelector('.card-title').textContent;
+                    courtNameHeader.textContent = nombreCancha;
+                    
+                    updateAvailability();
                     updateResumen();
                 });
             });
 
             // 2. Manejar cambio de fecha
             fechaInput.addEventListener('change', function() {
-                // Validar que la fecha no sea anterior a hoy
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
 
-                if (new Date(this.value) < today) {
-                    this.setCustomValidity('La fecha no puede ser anterior a hoy');
-                    this.reportValidity();
+                if (new Date(this.value + 'T00:00:00') < today) {
+                    alert('La fecha no puede ser anterior a hoy');
                     this.value = '';
                     return;
                 }
 
+                updateAvailability();
                 updateResumen();
             });
 
-            // 3. Manejar cambio de hora de inicio
-            horaInicioSelect.addEventListener('change', function() {
-                // Habilitar y actualizar opciones de hora de fin
-                horaFinSelect.innerHTML = '<option value="" selected disabled>-- Selecciona --</option>';
-                horaFinSelect.disabled = !this.value;
+            // 3. Función para cargar disponibilidad
+            async function updateAvailability() {
+                const canchaId = canchaIdInput.value;
+                const fecha = fechaInput.value;
 
-                if (!this.value) return;
-
-                const horaInicio = parseInt(this.value.split(':')[0]);
-                const horaMaxFin = Math.min(horaInicio + 4, 23); // Máximo 4 horas
-
-                for (let h = horaInicio + 1; h <= horaMaxFin; h++) {
-                    const option = document.createElement('option');
-                    const horaStr = h < 10 ? '0' + h + ':00' : h + ':00';
-                    option.value = horaStr;
-                    option.textContent = horaStr;
-                    horaFinSelect.appendChild(option);
+                if (!canchaId || !fecha) {
+                    horarioSection.style.display = 'none';
+                    return;
                 }
 
+                horarioSection.style.display = 'block';
+                slotsContainer.innerHTML = `
+                    <div class="text-center p-4">
+                        <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
+                        Cargando disponibilidad...
+                    </div>
+                `;
+
+                try {
+                    const response = await fetch(`/reserva/disponibilidad?canchaId=${canchaId}&fecha=${fecha}`);
+                    if (!response.ok) throw new Error('Error al cargar disponibilidad');
+                    
+                    const disponibilidad = await response.json();
+                    renderSlots(disponibilidad);
+                } catch (error) {
+                    console.error(error);
+                    slotsContainer.innerHTML = `<div class="alert alert-danger m-3">Error al cargar disponibilidad. Inténtalo de nuevo.</div>`;
+                }
+            }
+
+            // 4. Renderizar los slots
+            function renderSlots(disponibilidad) {
+                slotsContainer.innerHTML = '';
+                const table = document.createElement('table');
+                table.className = 'availability-table';
+                
+                const today = new Date();
+                const year = today.getFullYear();
+                const month = String(today.getMonth() + 1).padStart(2, '0');
+                const day = String(today.getDate()).padStart(2, '0');
+                const todayStr = `${year}-${month}-${day}`;
+                const selectedDateStr = fechaInput.value;
+
+                Object.keys(disponibilidad).forEach(hora => {
+                    const disponible = disponibilidad[hora];
+                    
+                    // Verificar si el horario ya pasó en el día de hoy
+                    let isPast = false;
+                    if (selectedDateStr === todayStr) {
+                        const [slotH, slotM] = hora.split(':').map(Number);
+                        // Crear objeto Date con la hora del slot para el día de hoy
+                        const slotDateTime = new Date(today.getFullYear(), today.getMonth(), today.getDate(), slotH, slotM, 0, 0);
+                        if (slotDateTime < today) {
+                            isPast = true;
+                        }
+                    }
+
+                    const isSlotDisponible = disponible && !isPast;
+                    const row = document.createElement('tr');
+                    row.className = 'availability-row';
+                    
+                    const timeCell = document.createElement('td');
+                    timeCell.className = 'time-cell';
+                    timeCell.textContent = hora;
+                    
+                    const slotCell = document.createElement('td');
+                    // Usar la clase slot-booked para deshabilitar visualmente
+                    slotCell.className = `slot-cell ${isSlotDisponible ? 'slot-available' : 'slot-booked'}`;
+                    
+                    if (isSlotDisponible) {
+                        slotCell.innerHTML = `<span>S/. ${precioPorHora.toFixed(2)}</span>`;
+                        slotCell.addEventListener('click', () => selectSlot(hora, slotCell));
+                    } else {
+                        slotCell.innerHTML = `<span>${isPast ? 'Expirado' : 'Reservado'}</span>`;
+                    }
+                    
+                    row.appendChild(timeCell);
+                    row.appendChild(slotCell);
+                    table.appendChild(row);
+                });
+                
+                slotsContainer.appendChild(table);
+                
+                // Limpiar selección previa
+                selectedStartHour = null;
+                horaInicioInput.value = '';
+                horaFinInput.value = '';
                 updateResumen();
-            });
+            }
 
-            // 4. Manejar cambio de hora de fin
-            horaFinSelect.addEventListener('change', updateResumen);
+            // 5. Manejar selección de slot
+            function selectSlot(hora, element) {
+                // Remove existing selection
+                document.querySelectorAll('.slot-selected').forEach(el => el.classList.remove('slot-selected'));
+                
+                // Add new selection
+                element.classList.add('slot-selected');
+                
+                selectedStartHour = hora;
+                horaInicioInput.value = hora;
+                
+                // Por defecto la reserva es de 1 hora
+                const [h, m] = hora.split(':');
+                const horaFinNum = parseInt(h) + 1;
+                const horaFinStr = (horaFinNum < 10 ? '0' : '') + horaFinNum + ':00';
+                horaFinInput.value = horaFinStr;
+                
+                horaError.style.setProperty('display', 'none', 'important');
+                updateResumen();
+            }
 
-            // 5. Función para actualizar el resumen
+            // 6. Función para actualizar el resumen
             function updateResumen() {
                 // Actualizar cancha
                 if (selectedCourt) {
@@ -291,31 +431,35 @@
                 // Actualizar fecha
                 if (fechaInput.value) {
                     const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-                    const fecha = new Date(fechaInput.value);
+                    // Fix para evitar desfase de zona horaria al crear el objeto Date
+                    const [year, month, day] = fechaInput.value.split('-');
+                    const fecha = new Date(year, month - 1, day);
                     resumenFecha.textContent = fecha.toLocaleDateString('es-ES', options);
                 } else {
                     resumenFecha.textContent = '-';
                 }
 
                 // Actualizar horario
-                if (horaInicioSelect.value && horaFinSelect.value) {
-                    resumenHorario.textContent = `${horaInicioSelect.value} - ${horaFinSelect.value}`;
+                if (horaInicioInput.value && horaFinInput.value) {
+                    resumenHorario.textContent = `${horaInicioInput.value} - ${horaFinInput.value}`;
 
-                    // Calcular y actualizar precio total
-                    const horas = parseInt(horaFinSelect.value.split(':')[0]) - parseInt(horaInicioSelect.value.split(':')[0]);
-                    const total = horas * precioPorHora;
-                    resumenPrecio.textContent = `S/. ${total.toFixed(2)}`;
-                } else if (horaInicioSelect.value) {
-                    resumenHorario.textContent = `${horaInicioSelect.value} - --:--`;
-                    resumenPrecio.textContent = 'S/. 0.00';
+                    // Calcular y actualizar precio total (mínimo 1 hora según nuestra lógica de selección simple)
+                    resumenPrecio.textContent = `S/. ${precioPorHora.toFixed(2)}`;
                 } else {
                     resumenHorario.textContent = '-';
                     resumenPrecio.textContent = 'S/. 0.00';
                 }
             }
 
-            // 6. Validación del formulario antes de enviar
+            // 7. Validación del formulario antes de enviar
             form.addEventListener('submit', function(event) {
+                if (!horaInicioInput.value) {
+                    event.preventDefault();
+                    horaError.style.setProperty('display', 'block', 'important');
+                    window.scrollTo({ top: document.getElementById('availabilityGrid').offsetTop - 100, behavior: 'smooth' });
+                    return;
+                }
+
                 if (!form.checkValidity()) {
                     event.preventDefault();
                     event.stopPropagation();
@@ -324,7 +468,7 @@
                 form.classList.add('was-validated');
             });
 
-            // Auto seleccionar si hay una sola cancha (caso cuando se viene de index)
+            // Auto seleccionar si hay una sola cancha
             if (courtCards.length === 1) {
                 courtCards[0].click();
             }

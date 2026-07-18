@@ -46,7 +46,21 @@ public class CanchaService {
         canchaRepository.save(cancha);
     }
 
+    @Autowired
+    private com.example.peloteros.dao.ReservaRepository reservaRepository;
 
-
-   
+    @org.springframework.transaction.annotation.Transactional
+    public void eliminarCancha(Long id) {
+        Cancha cancha = canchaRepository.findById(id).orElse(null);
+        if (cancha != null) {
+            // Eliminar todas las reservas asociadas a esta cancha
+            List<Reserva> reservas = reservaRepository.findAll().stream()
+                .filter(r -> r.getCancha() != null && r.getCancha().getId().equals(id))
+                .collect(java.util.stream.Collectors.toList());
+            reservaRepository.deleteAll(reservas);
+            
+            // Eliminar la cancha
+            canchaRepository.delete(cancha);
+        }
+    }
 }

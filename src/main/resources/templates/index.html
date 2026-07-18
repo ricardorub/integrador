@@ -93,12 +93,16 @@
 
 		<!-- Banner con Video -->
 		<div class="video-banner">
-			<div class="video-container">
-				<iframe
-					src="https://www.youtube.com/embed/t85tRKEnASg?autoplay=1&mute=1&loop=1&playlist=t85tRKEnASg&controls=0&disablekb=1&modestbranding=1&rel=0&showinfo=0"
-					frameborder="0"
-					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-					allowfullscreen></iframe>
+			<div class="video-container" style="position: relative; width: 100%; height: 0; padding-bottom: 30%; overflow: hidden;">
+				<video 
+					autoplay 
+					muted 
+					loop 
+					playsinline 
+					style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.5s ease-in-out;">
+					<source th:src="@{/img/peloteros-video.mp4}" type="video/mp4" />
+					Tu navegador no soporta videos HTML5.
+				</video>
 			</div>
 		</div>
 
@@ -311,15 +315,7 @@
 							<li class="mb-2"><a href="/reservar" class="text-white">Reservas</a></li>
 						</ul>
 					</div>
-					<div class="col-md-3 mb-4">
-						<h5 class="mb-4">Canchas</h5>
-						<ul class="list-unstyled">
-							<li class="mb-2"><a href="#" class="text-white">Cancha #1 - F7</a></li>
-							<li class="mb-2"><a href="#" class="text-white">Cancha #2 - F11</a></li>
-							<li class="mb-2"><a href="#" class="text-white">Cancha #3 - F7</a></li>
-							<li class="mb-2"><a href="#" class="text-white">Cancha #4 - F5</a></li>
-						</ul>
-					</div>
+					
 					<div class="col-md-3 mb-4">
 						<h5 class="mb-4">Contacto</h5>
 						<ul class="list-unstyled">
@@ -332,7 +328,7 @@
 				<hr class="my-4 bg-light" />
 				<div class="row">
 					<div class="col-md-6">
-						<p class="mb-0">&copy; 2025 Peloteros. Todos los derechos reservados.</p>
+						<p class="mb-0">&copy; 2026 Peloteros. Todos los derechos reservados.</p>
 					</div>
 					<div class="col-md-6 text-md-end">
 						<a href="#" class="text-white me-3">Términos y condiciones</a>

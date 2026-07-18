@@ -1,6 +1,7 @@
 package com.example.peloteros.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -14,19 +15,21 @@ import com.example.peloteros.service.CanchaService;
 import com.example.peloteros.service.ReservaService;
 import com.example.peloteros.service.UsuarioService;
 
-import jakarta.servlet.http.HttpSession; // Keep for other methods for now
+import jakarta.servlet.http.HttpSession;
 import java.security.Principal;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes; // Added import
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Controller
-@RequestMapping("/reserva") // Changed back to /reserva
+@RequestMapping("/reserva")
 public class ReservaController {
 
   private final CanchaService canchaService;
@@ -73,34 +76,30 @@ public class ReservaController {
     return "reservar";
   }
 
-  @PostMapping("/reservar") // This will now map to /reservar (POST)
+  @PostMapping("/reservar")
   public String realizarReserva(
       @RequestParam Long canchaId,
       @RequestParam String fecha,
       @RequestParam String horaInicio,
       @RequestParam String horaFin,
-      Principal principal, // Added Principal
-      RedirectAttributes redirectAttributes, // Added RedirectAttributes
+      Principal principal,
+      RedirectAttributes redirectAttributes,
       Model model) {
 
     if (principal == null) {
-      // Safeguard, Spring Security should handle unauthorized access
       return "redirect:/usuario/login";
     }
     String username = principal.getName();
     Optional<com.example.peloteros.model.Usuario> usuarioOpt = usuarioService.obtenerUsuarioPorEmail(username);
 
     if (!usuarioOpt.isPresent()) {
-      // Authenticated principal but user not found in DB.
       redirectAttributes.addFlashAttribute("errorMessage", "Error: Usuario autenticado no encontrado.");
-      return "redirect:/reserva/reservar"; // Redirect back to reservation form with error
+      return "redirect:/reserva/reservar";
     }
     com.example.peloteros.model.Usuario usuario = usuarioOpt.get();
 
     Cancha cancha = canchaService.obtenerCanchaPorId(canchaId);
     if (cancha == null) {
-      model.addAttribute("error", "Cancha no encontrada"); // This error should be a flash attribute if
-                                                           // redirecting
       redirectAttributes.addFlashAttribute("errorMessage", "Cancha no encontrada.");
       return "redirect:/reserva/reservar";
     }
@@ -109,8 +108,14 @@ public class ReservaController {
     LocalDateTime fechaHoraInicio = LocalDateTime.parse(fecha + " " + horaInicio, formatter);
     LocalDateTime fechaHoraFin = LocalDateTime.parse(fecha + " " + horaFin, formatter);
 
-    // Calcular duración en horas
+    // Validar que la fecha y hora seleccionada no sea en el pasado
+    if (fechaHoraInicio.isBefore(LocalDateTime.now())) {
+      redirectAttributes.addFlashAttribute("errorMessage", "Error: No se pueden realizar reservas para fechas u horas pasadas.");
+      return "redirect:/reserva/reservar?canchaId=" + canchaId;
+    }
+
     long horas = java.time.Duration.between(fechaHoraInicio, fechaHoraFin).toHours();
+    if (horas <= 0) horas = 1; // Fallback for 1-hour slots
     double precioTotal = cancha.getPrecioPorHora() * horas;
 
     Reserva reserva = new Reserva();
@@ -132,39 +137,23 @@ public class ReservaController {
       return "redirect:/usuario/login";
     }
     String email = principal.getName();
-    java.util.Optional<com.example.peloteros.model.Usuario> usuarioOpt = usuarioService
-        .obtenerUsuarioPorEmail(email);
+    java.util.Optional<com.example.peloteros.model.Usuario> usuarioOpt = usuarioService.obtenerUsuarioPorEmail(email);
 
     if (!usuarioOpt.isPresent()) {
-      redirectAttributes.addFlashAttribute("errorMessage",
-          "Error de sesión: No se pudieron cargar los datos del usuario para ver las reservas.");
+      redirectAttributes.addFlashAttribute("errorMessage", "Error de sesión: No se pudieron cargar los datos del usuario.");
       return "redirect:/usuario/login?error=session_user_lookup_failed";
     }
     com.example.peloteros.model.Usuario usuario = usuarioOpt.get();
 
     try {
-      // 1. Activas: SOLO pendientes (PENDIENTE)
       List<Reserva> reservasActivas = reservaService.obtenerReservasPorUsuarioYEstado(usuario, "PENDIENTE");
-      if (reservasActivas == null) {
-        reservasActivas = new ArrayList<>();
-      }
-
-      // 2. Pasadas: SOLO confirmadas (CONFIRMADA)
       List<Reserva> reservasConfirmadas = reservaService.obtenerReservasPorUsuarioYEstado(usuario, "CONFIRMADA");
-      if (reservasConfirmadas == null) {
-        reservasConfirmadas = new ArrayList<>();
-      }
-
-      // 3. Canceladas: SOLO canceladas (CANCELADA)
       List<Reserva> reservasCanceladas = reservaService.obtenerReservasPorUsuarioYEstado(usuario, "CANCELADA");
-      if (reservasCanceladas == null) {
-        reservasCanceladas = new ArrayList<>();
-      }
 
       Comparator<Reserva> porFecha = Comparator.comparing(Reserva::getFechaHoraInicio);
-      reservasActivas.sort(porFecha);
-      reservasConfirmadas.sort(porFecha.reversed());
-      reservasCanceladas.sort(porFecha.reversed());
+      if (reservasActivas != null) reservasActivas.sort(porFecha);
+      if (reservasConfirmadas != null) reservasConfirmadas.sort(porFecha.reversed());
+      if (reservasCanceladas != null) reservasCanceladas.sort(porFecha.reversed());
 
       model.addAttribute("reservasActivas", reservasActivas);
       model.addAttribute("reservasConfirmadas", reservasConfirmadas);
@@ -173,7 +162,6 @@ public class ReservaController {
 
       return "misreservas";
     } catch (Exception e) {
-      System.err.println("Error al cargar mis reservas: " + e.getMessage());
       redirectAttributes.addFlashAttribute("errorMessage", "Error al cargar las reservas: " + e.getMessage());
       return "redirect:/";
     }
@@ -187,43 +175,23 @@ public class ReservaController {
       RedirectAttributes redirectAttributes) {
 
     if (principal == null) {
-      redirectAttributes.addFlashAttribute("errorMessage",
-          "Acceso denegado: No se pudo verificar la identidad del usuario.");
+      redirectAttributes.addFlashAttribute("errorMessage", "Acceso denegado.");
       return "redirect:/usuario/login";
     }
-    String username = principal.getName();
-    java.util.Optional<com.example.peloteros.model.Usuario> usuarioOpt = usuarioService
-        .obtenerUsuarioPorEmail(username);
-
-    if (!usuarioOpt.isPresent()) {
-      redirectAttributes.addFlashAttribute("errorMessage", "Error: Usuario no encontrado en la base de datos.");
-      // Redirect to misreservas as the original logic did, or perhaps to login if
-      // user context is critical for this page
-      return "redirect:/reserva/misreservas";
-    }
-    // com.example.peloteros.model.Usuario usuario = usuarioOpt.get(); // Not
-    // strictly needed for service call as is
 
     try {
-      // The service reservaService.cancelarReserva might need to be updated
-      // to verify that the user making the request owns the reservation.
-      // For now, it only takes reservaId and motivo.
       reservaService.cancelarReserva(reservaId, motivo);
       redirectAttributes.addFlashAttribute("successMessage", "La reserva ha sido cancelada exitosamente.");
     } catch (Exception e) {
-      System.err.println("Error al cancelar reserva: " + e.getMessage()); // Basic logging
       redirectAttributes.addFlashAttribute("errorMessage", "No se pudo cancelar la reserva: " + e.getMessage());
     }
 
-    return "redirect:/reserva/misreservas"; // Corrected redirect path
+    return "redirect:/reserva/misreservas";
   }
 
-  @GetMapping("/detalle/{id}") // Corrected mapping
+  @GetMapping("/detalle/{id}")
   @ResponseBody
-  public ResponseEntity<Reserva> getReservaDetalle(
-      @PathVariable Long id,
-      HttpSession session) {
-
+  public ResponseEntity<Reserva> getReservaDetalle(@PathVariable Long id, HttpSession session) {
     Usuario usuario = (Usuario) session.getAttribute("usuario");
     if (usuario == null) {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -231,7 +199,6 @@ public class ReservaController {
 
     try {
       Reserva reserva = reservaService.obtenerReservaPorId(id);
-      // Verificar que la reserva pertenece al usuario
       if (reserva != null && reserva.getUsuario().getId().equals(usuario.getId())) {
         return ResponseEntity.ok(reserva);
       }
@@ -253,7 +220,15 @@ public class ReservaController {
     }
 
     model.addAttribute("reserva", reserva);
-    return "confirmacion"; // Renderiza confirmacion.html
+    return "confirmacion";
+  }
+
+  @GetMapping("/disponibilidad")
+  @ResponseBody
+  public Map<String, Boolean> obtenerDisponibilidad(
+      @RequestParam Long canchaId,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
+    return reservaService.obtenerDisponibilidadHorarios(canchaId, fecha);
   }
 
 }
